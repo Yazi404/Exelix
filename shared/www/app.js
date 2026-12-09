@@ -99,7 +99,8 @@ async function boot() {
   });
 
   wireUI();
-  botMsg('Welcome to **Exelix AI v2**. I only trade the way you tell me: rules you write here, or orders you type and confirm. Every order passes your limits first.\n\n' + HELP);
+  if (innerWidth <= 900) document.querySelector('[data-tab=home]').click();
+  botMsg('Welcome to **Exelix AI v2**. I only trade the way you tell me. Every order passes your limits first.\nTry: **long btc 10x $10 sl 1%**, **scalper on**, or tap **Help**.');
   try { await engine.start(last.symbol, last.interval); }
   catch (e) { botMsg('⚠️ Could not reach Binance: ' + e.message + '. Check your internet connection, or whether Binance is available in your region.'); }
   $('mode').value = engine.mode;
@@ -122,11 +123,19 @@ function pushOverlay() {
 
 // ---------------- Wiring ----------------
 function wireUI() {
-  document.querySelectorAll('#tabs button').forEach(b => b.onclick = () => {
-    document.querySelectorAll('#tabs button').forEach(x => x.classList.toggle('on', x === b));
-    document.querySelectorAll('.tab').forEach(x => x.classList.toggle('on', x.id === 'tab-' + b.dataset.tab));
-    if (b.dataset.tab === 'flow') scheduleFlow();
-  });
+  const show = name => {
+    document.body.classList.toggle('view-home', name === 'home');
+    const navName = ['rules', 'history', 'screen', 'learn', 'settings'].includes(name) ? 'more' : name;
+    document.querySelectorAll('#tabs button').forEach(x => x.classList.toggle('on', x.dataset.tab === navName));
+    if (name !== 'home') document.querySelectorAll('.tab').forEach(x => x.classList.toggle('on', x.id === 'tab-' + name));
+    if (name === 'flow') scheduleFlow();
+    if (name === 'home') scheduleChart();
+    if (name === 'scalp') renderScalp();
+    window.scrollTo(0, 0);
+  };
+  document.querySelectorAll('#tabs button').forEach(b => b.onclick = () => show(b.dataset.tab));
+  document.querySelectorAll('[data-go]').forEach(b => b.onclick = () => show(b.dataset.go));
+  document.querySelectorAll('#chips [data-say]').forEach(b => b.onclick = () => { meMsg(b.dataset.say); chat.handle(b.dataset.say); });
   const loadView = async () => {
     const s = $('sym').value.trim().toUpperCase().replace(/[^A-Z0-9]/g, ''); const symbol = s.endsWith('USDT') ? s : s + 'USDT';
     $('sym').value = symbol;
@@ -172,7 +181,7 @@ function logLine(d) {
 function renderRun() { $('runBtn').textContent = engine.running ? 'Bot running' : 'Bot paused'; $('runBtn').classList.toggle('on', engine.running); }
 
 // ---------------- Chart ----------------
-let chartBars = innerWidth < 700 ? 70 : 120, chartQueued = false;
+let chartBars = innerWidth < 500 ? 50 : innerWidth < 900 ? 80 : 120, chartQueued = false;
 function scheduleChart() { if (chartQueued) return; chartQueued = true; requestAnimationFrame(() => { chartQueued = false; drawChart(); }); }
 function drawChart() {
   const m = engine.market, cv = $('chart'), ctx = cv.getContext('2d');
@@ -183,7 +192,7 @@ function drawChart() {
   $('price').textContent = fmt(m.last); $('price').className = 'price ' + (m.candles.at(-1).c >= m.candles.at(-1).o ? 'green' : 'red');
   const all = m.candles, closes = all.map(c => c.c), e9 = ema(closes, 9), e21 = ema(closes, 21);
   const start = Math.max(0, all.length - chartBars), cs = all.slice(start);
-  const axisW = 70, volH = H * 0.16, top = 22, bottom = H - volH - 18;
+  const axisW = W < 500 ? 58 : 70, volH = H * 0.16, top = 22, bottom = H - volH - 18;
   let hi = Math.max(...cs.map(c => c.h)), lo = Math.min(...cs.map(c => c.l));
   const pos = engine.positions.filter(p => p.symbol === m.symbol);
   const pad = (hi - lo) * 0.06 || hi * 0.001; hi += pad; lo -= pad;
@@ -210,7 +219,7 @@ function drawChart() {
   for (const p of pos) { hline(p.entry, p.side === 'long' ? '#0ecb81' : '#f6465d', (p.side === 'long' ? 'L ' : 'S ') + fmt(p.entry)); hline(p.tp, '#0ecb81', 'TP', [4, 4]); hline(p.sl, '#f6465d', 'SL', [4, 4]); hline(p.liq, '#b36bff', 'LIQ', [2, 3]); }
   hline(m.last, m.candles.at(-1).c >= m.candles.at(-1).o ? '#0ecb81' : '#f6465d');
   const f = m.flow(60);
-  $('chartInfo').innerHTML = `${m.symbol} · ${m.interval} · <span class="gold">EMA9</span> <span style="color:#4c8dff">EMA21</span> · mark ${fmt(m.mark)} · funding ${m.funding != null ? (m.funding * 100).toFixed(4) + '%' : '-'} · flow ${f.buyPct.toFixed(0)}% buys · ${m.status}`;
+  $('chartInfo').innerHTML = `${m.symbol} ${m.interval} · <span class="gold">EMA9</span> <span style="color:#4c8dff">EMA21</span> · buys ${f.buyPct.toFixed(0)}% · funding ${m.funding != null ? (m.funding * 100).toFixed(3) + '%' : '-'}`;
 }
 
 // ---------------- Order book & trades ----------------
@@ -247,7 +256,7 @@ function renderPositions() {
     btn.onclick = () => { meMsg(`close ${p.symbol}`); chat.handle(`close ${p.symbol.toLowerCase()}`); document.querySelector('[data-tab=chat]').click(); };
     d.append(btn); $('positions').append(d);
   }
-  $('pnlSum').innerHTML = ps.length ? `Unrealized: <b class="${sum >= 0 ? 'green' : 'red'}">${sum >= 0 ? '+' : ''}${sum.toFixed(2)} USDT</b> · ${modeName(engine.mode)}` : `<span class="note">${modeName(engine.mode)}</span>`;
+  $('pnlSum').innerHTML = ps.length ? `<b class="${sum >= 0 ? 'green' : 'red'}">${sum >= 0 ? '+' : ''}${sum.toFixed(2)} USDT</b>` : `<span class="note">${modeName(engine.mode)}</span>`;
 }
 
 // ---------------- Rules ----------------
@@ -309,7 +318,7 @@ function renderSettings() {
   for (const k of ['apiSecret', 'demoSecret', 'claudeKey']) $(k).value = vault.secret(k) ? '••••••••' : '';
   $('limitsForm').innerHTML = Object.keys(DEFAULT_LIMITS).map(k => {
     const v = engine.limits[k];
-    if (typeof v === 'boolean') return `<label><input type="checkbox" data-l="${k}" ${v ? 'checked' : ''} style="width:auto"> ${LIMIT_LABELS[k]}</label>`;
+    if (typeof v === 'boolean') return `<label class="check" style="grid-column:1/-1"><input type="checkbox" data-l="${k}" ${v ? 'checked' : ''} > ${LIMIT_LABELS[k]}</label>`;
     if (Array.isArray(v)) return `<label style="grid-column:1/-1">${LIMIT_LABELS[k]}<input data-l="${k}" value="${v.join(', ')}"></label>`;
     return `<label>${LIMIT_LABELS[k]}<input type="number" step="any" data-l="${k}" value="${v}"></label>`;
   }).join('');

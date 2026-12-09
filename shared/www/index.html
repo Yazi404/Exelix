@@ -22,53 +22,46 @@
 </div>
 
 <header>
-  <div class="logo">EXELIX <span>AI v2</span></div>
-  <input id="sym" value="BTCUSDT" spellcheck="false" aria-label="Coin">
-  <select id="ivl" aria-label="Candle interval"></select>
+  <div class="logo">EXELIX</div>
   <div id="price" class="price">-</div>
   <div class="spacer"></div>
-  <select id="mode" aria-label="Trading mode">
-    <option value="api">Live: Binance API</option>
-    <option value="screen">Live: screen taps/clicks</option>
-    <option value="api-demo">Binance demo account</option>
-    <option value="paper">Paper (fake money)</option>
-  </select>
   <button id="runBtn" class="pill">Paused</button>
-  <button id="calcBtn" class="icon" title="Leverage calculator" aria-label="Leverage calculator">🧮</button>
+  <button id="calcBtn" class="icon" title="Calculator" aria-label="Calculator">🧮</button>
   <button id="lockNow" class="icon" title="Lock" aria-label="Lock">🔒</button>
 </header>
+<div id="bar2">
+  <input id="sym" value="BTCUSDT" spellcheck="false" aria-label="Coin">
+  <select id="ivl" aria-label="Candle interval"></select>
+  <select id="mode" aria-label="Trading mode">
+    <option value="api">Live · API</option>
+    <option value="screen">Live · Taps</option>
+    <option value="api-demo">Demo</option>
+    <option value="paper">Paper</option>
+  </select>
+</div>
 
 <main>
   <section id="left">
     <div id="chartWrap"><canvas id="chart"></canvas><div id="chartInfo"></div></div>
     <div id="posWrap">
-      <div class="row between"><h3>Positions</h3><span id="pnlSum"></span></div>
+      <div class="row between"><h3>Positions</h3><span id="pnlSum" class="small"></span></div>
       <div id="positions" class="list"></div>
     </div>
   </section>
   <section id="right">
-    <nav id="tabs">
-      <button data-tab="chat" class="on">Chat</button>
-      <button data-tab="scalp">Scalper</button>
-      <button data-tab="flow">Book &amp; Trades</button>
-      <button data-tab="rules">Rules</button>
-      <button data-tab="screen">Screen</button>
-      <button data-tab="history">History</button>
-      <button data-tab="learn">Learn</button>
-      <button data-tab="settings">Settings</button>
-    </nav>
-
-    <div id="tab-chat" class="tab on">
+<div id="tab-chat" class="tab on">
       <div id="msgs"></div>
-      <form id="chatForm"><input id="chatIn" autocomplete="off" placeholder='Tell Exelix what to do, e.g. "long btc 10x $10 tp 2% sl 1%"'><button class="primary">Send</button></form>
+      <div id="chips"><button data-say="status">Status</button><button data-say="scalper on">Scalper on</button><button data-say="scalper off">Scalper off</button><button data-say="close all">Close all</button><button data-say="help">Help</button></div>
+      <form id="chatForm"><input id="chatIn" autocomplete="off" placeholder="Tell Exelix what to do…"><button class="primary">Send</button></form>
     </div>
 
     <div id="tab-scalp" class="tab">
-      <div class="row between"><button id="scalpBtn" class="pill">Scalper off</button><label style="flex:0 0 auto"><input type="checkbox" id="scalpAuto" style="width:auto"> Pick the coin automatically</label><button id="scalpScan">Scan now</button></div>
+      <button id="scalpBtn" class="big">Scalper off</button>
+      <div class="row"><label class="check"><input type="checkbox" id="scalpAuto"> Pick coin automatically</label><button id="scalpScan">Scan now</button></div>
       <div id="scalpStatus" class="note"></div>
       <div id="scalpStats" class="stats"></div>
       <div id="scalpTrade"></div>
-      <h4>Coins (best first) · click one to trade it only</h4>
+      <h4>Best coins · tap one to trade only it</h4>
       <div id="scalpScanList" class="list small"></div>
       <details><summary>How the Scalper trades</summary><div class="note">
         1-minute candles. After 3 or more candles of one colour, it waits for the current candle to turn and for live buy/sell flow to agree, then trades the turn.<br>
@@ -89,9 +82,19 @@
       </div>
     </div>
 
-    <div id="tab-rules" class="tab"><div id="rulesList" class="list"></div></div>
+    <div id="tab-more" class="tab">
+      <div class="menu">
+        <button data-go="rules">📋 Rules<span>Your trading rules</span></button>
+        <button data-go="history">🕘 History<span>Closed trades and log</span></button>
+        <button data-go="screen">👆 Screen taps<span>Teach Binance buttons (tap mode only)</span></button>
+        <button data-go="learn">📘 Learn<span>Futures basics</span></button>
+        <button data-go="settings">⚙️ Settings<span>API keys, limits, password</span></button>
+      </div>
+    </div>
 
-    <div id="tab-screen" class="tab">
+    <div id="tab-rules" class="tab"><button class="back" data-go="more">‹ More</button><div id="rulesList" class="list"></div></div>
+
+    <div id="tab-screen" class="tab"><button class="back" data-go="more">‹ More</button>
       <div id="screenStatus" class="note"></div>
       <div class="row">
         <label>Teaching for <select id="scrProfile"><option value="app">Binance app</option><option value="web">Binance website / desktop</option></select></label>
@@ -103,11 +106,11 @@
       <details><summary>Tap/click steps (advanced)</summary><select id="macroSel"></select><textarea id="macroTxt" rows="10" spellcheck="false"></textarea><button id="macroSave">Save steps</button></details>
     </div>
 
-    <div id="tab-history" class="tab"><div id="histStats" class="stats"></div><div id="hist" class="list"></div><div id="logs" class="list small"></div></div>
+    <div id="tab-history" class="tab"><button class="back" data-go="more">‹ More</button><div id="histStats" class="stats"></div><div id="hist" class="list"></div><div id="logs" class="list small"></div></div>
 
-    <div id="tab-learn" class="tab"><div id="kb"></div></div>
+    <div id="tab-learn" class="tab"><button class="back" data-go="more">‹ More</button><div id="kb"></div></div>
 
-    <div id="tab-settings" class="tab">
+    <div id="tab-settings" class="tab"><button class="back" data-go="more">‹ More</button>
       <h4>Binance API (real account)</h4>
       <p class="note">Create in Binance → API Management. Tick <b>Enable Futures</b>. Never enable withdrawals. Restrict to your IP if you can.</p>
       <input id="apiKey" placeholder="API key" autocomplete="off"><input id="apiSecret" type="password" placeholder="Secret key" autocomplete="off">
@@ -136,6 +139,14 @@
     </div>
   </section>
 </main>
+
+<nav id="tabs">
+  <button data-tab="home">📈<span>Chart</span></button>
+  <button data-tab="scalp">⚡<span>Scalper</span></button>
+  <button data-tab="chat" class="on">💬<span>Chat</span></button>
+  <button data-tab="flow">📊<span>Market</span></button>
+  <button data-tab="more">☰<span>More</span></button>
+</nav>
 
 <!-- Calculator -->
 <div id="calc" class="overlay hidden">
