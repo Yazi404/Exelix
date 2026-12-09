@@ -18,7 +18,7 @@ The Android app comes as a project that you build once in Android Studio:
 3. Let it finish syncing, then **Build → Build App Bundle(s)/APK(s) → Build APK(s)**. The APK is saved in `android/app/build/outputs/apk/`.
 4. Copy the APK to your phone and install it. You need to allow installs from that source.
 5. On Android 13 and newer, open **Settings → Apps → Exelix AI → ⋮ (top right) → Allow restricted settings**. Without this, Android won't let you turn on the next switch.
-6. Open Exelix → **Screen** tab → **Open settings**, and turn on **Exelix AI screen control**. This is what lets Exelix read the Binance app and tap its buttons. It only watches the Binance app (`com.binance.dev`).
+6. Open Exelix → **☰ More** → **Screen** → **Open settings**, and turn on **Exelix AI screen control**. This is what lets Exelix read the Binance app and tap its buttons. It only watches the Binance app (`com.binance.dev`).
 
 ---
 
@@ -72,7 +72,7 @@ You pick a version with `adopt 1` (or 2, 3). Exelix keeps the old version in the
 ---
 
 ## 3b. The Scalper (your 1-minute strategy)
-Open the **Scalper** tab and press **Scalper on**, or type `scalper on`. It works in every mode, including **Live: Binance API**.
+Open the **⚡ Scalper** tab (bottom bar) and press **Scalper on**, or type `scalper on`. It works in every mode, including **Live: Binance API**.
 - **Coin:** every 3 minutes it scans the 25 most traded USDT coins. It picks the one whose 1m chart has turned most reliably after long runs and moves enough to pay the targets. Click a coin to trade only that one (`scalper coin eden`); `scalper auto` lets it pick again.
 - **Entry:** after **3 or more** closed 1m candles of one colour, it waits for the current candle to turn and for at least 55–60% of the last 30 seconds of trades to agree. Then it opens the opposite way (after greens it sells, after reds it buys). It only enters in the first 45 seconds of a candle, and holds one Scalper trade at a time.
 - **Trade types** (all profits are **after fees**):
@@ -85,7 +85,7 @@ Open the **Scalper** tab and press **Scalper on**, or type `scalper on`. It work
 - **Losses:** when the day is negative, it takes only strong (Main or Maximum) signals until the day is back above zero. After 3 stop-outs in a day it pauses until tomorrow. Your daily loss limit in Settings applies too.
 - **What to expect:** at 2–3 USDT margin, a +1 USDT net profit needs a move of roughly 1.7–2.6% inside a minute. That's common on fast coins like EDEN but rare on BTC or ETH, which is why the scanner prefers fast coins. On slow charts, most trades will end at +0.10 to +0.75.
 
-## 4. Teaching the Binance buttons (Screen tab)
+## 4. Teaching the Binance buttons (☰ More → Screen)
 This is only needed for **Live: screen taps/clicks**.
 1. Choose **Binance app** or **Binance website / desktop**. Each keeps its own button map.
 2. Set **Amount box shows** to the unit your Binance order form uses: USDT cost (margin), USDT order value, or coin.
