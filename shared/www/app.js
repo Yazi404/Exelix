@@ -7,6 +7,8 @@ import { KB } from './core/knowledge.js';
 import { calculate } from './core/calc.js';
 import { ELEMENTS, screenMap } from './core/screen.js';
 import { ema } from './core/indicators.js';
+import { matchLive, patternLine, HORIZON } from './core/patterns.js';
+import { pub } from './core/binance.js';
 
 const $ = id => document.getElementById(id);
 const native = globalThis.exelixNative || null;
@@ -101,12 +103,65 @@ async function boot() {
   wireUI();
   if (innerWidth <= 900) document.querySelector('[data-tab=home]').click();
   botMsg('Welcome to **Exelix AI v2**. I only trade the way you tell me. Every order passes your limits first.\nTry: **long btc 10x $10 sl 1%**, **scalper on**, or tap **Help**.');
+  loadPatterns();
   try { await engine.start(last.symbol, last.interval); }
   catch (e) { botMsg('⚠️ Could not reach Binance: ' + e.message + '. Check your internet connection, or whether Binance is available in your region.'); }
   $('mode').value = engine.mode;
   renderAll();
   setInterval(() => { renderPositions(); pushOverlay(); if ($('tab-scalp').classList.contains('on')) renderScalp(); }, 1000);
   setInterval(screenCrossCheck, 5000);
+  setInterval(() => { if ($('tab-flow').classList.contains('on')) renderPatNow(); }, 5000);
+}
+
+// ---------------- Patterns ----------------
+// The library is a folder in the app: www/patterns/index.json plus one file per timeframe (1m.json, 5m.json, 15m.json).
+const PAT_TFS = ['1m', '5m', '15m'];
+async function loadPatterns() {
+  engine.patterns = {};
+  try {
+    const idx = await (await fetch('patterns/index.json')).json();
+    engine.patternIndex = idx;
+    for (const t of idx.timeframes || []) { try { engine.patterns[t.tf] = await (await fetch('patterns/' + t.file)).json(); } catch {} }
+  } catch { engine.patternIndex = null; }
+}
+const patCache = {};   // symbol|tf -> {at, candles}
+async function candlesFor(symbol, tf) {
+  const m = engine.market;
+  if (m.symbol === symbol && m.interval === tf && m.candles.length) return m.candles;
+  const f = engine.feedFor?.(symbol, tf); if (f?.candles?.length) return f.candles;
+  const k = symbol + '|' + tf, c = patCache[k];
+  if (c && Date.now() - c.at < 20000) return c.candles;
+  const candles = await pub.klines(symbol, tf, 200); candles.at(-1).closed = false;
+  patCache[k] = { at: Date.now(), candles }; return candles;
+}
+async function renderPatNow() {
+  const el = $('patNow'), sym = engine.market.symbol;
+  if (!Object.keys(engine.patterns || {}).length) { el.innerHTML = '<h4>🧩 Patterns now</h4><div class="note">The pattern library is not in this build yet. It arrives with the next update.</div>'; return; }
+  const rows = [];
+  for (const tf of PAT_TFS) {
+    const lib = engine.patterns[tf]; if (!lib) continue;
+    try {
+      const live = matchLive(await candlesFor(sym, tf), lib);
+      for (const p of [...live.complete, ...live.forming]) rows.push(`<div class="pat ${p.side === 'long' ? 'green' : 'red'}">${p.side === 'long' ? '▲' : '▼'} ${esc(patternLine(p, tf))}</div>`);
+    } catch {}
+  }
+  el.innerHTML = `<h4>🧩 Patterns now · ${esc(sym)}</h4>` + (rows.join('') || '<div class="note">No known pattern on 1m, 5m or 15m right now.</div>');
+}
+function renderPatLib() {
+  const idx = engine.patternIndex, libs = engine.patterns || {};
+  if (!idx || !Object.keys(libs).length) { $('patLib').innerHTML = '<div class="note">The pattern library is not in this build yet. It arrives with the next update.</div>'; return; }
+  $('patLib').innerHTML = `<p class="note">Built ${new Date(idx.built).toLocaleDateString()} from ${idx.years} years of Binance futures candles. Each pattern below went the same way before ${esc(Object.values(libs)[0].testFrom)} AND in the year after it, which it was not learned from. "Win" means the price was higher (▲) or lower (▼) ${HORIZON} candles later.</p>` +
+    PAT_TFS.filter(tf => libs[tf]).map(tf => {
+      const L = libs[tf];
+      const fam = f => L.patterns.filter(p => p.family === f);
+      const item = p => `<details class="patitem"><summary><b class="${p.side === 'long' ? 'green' : 'red'}">${p.side === 'long' ? '▲' : '▼'} ${p.winRecent}%</b> ${esc(p.tokens)}</summary>
+        <div>${esc(p.name)}</div><div class="note">${p.cases.toLocaleString()} cases (${p.casesRecent.toLocaleString()} in the latest year) · older years ${p.winOld}% · usual move ${p.avgMoveAtr}× a normal candle · best moment ${p.bestMoveAtr}×</div>
+        <div class="note">By UTC time: ${p.sessions.map(s => `${s.utc} ${s.win ?? '–'}%`).join(' · ')}</div></details>`;
+      return `<details class="folder"><summary>📁 ${tf} · ${L.patterns.length} patterns · ${L.symbols.length} coins</summary>
+        <details class="folder"><summary>📁 3-candle details (${fam('detail').length})</summary>${fam('detail').map(item).join('')}</details>
+        <details class="folder"><summary>📁 5-candle shapes (${fam('shape').length})</summary>${fam('shape').map(item).join('')}</details></details>`;
+    }).join('') +
+    `<details class="folder"><summary>ℹ️ How to read the codes</summary><div class="note">G = green, R = red, D = doji (almost no body). 1/2/3 = small/medium/big body compared to the coin's normal candle. ^ = long top wick (sellers pushed it down), v = long bottom wick (buyers pushed it up). + = high volume mostly buyers, - = high volume mostly sellers, ! = high volume, balanced.</div></details>`;
 }
 
 function renderAll() { renderScalp(); renderRun(); renderRules(); renderHistory(); renderKB(); renderSettings(); renderScreen(); renderPositions(); scheduleChart(); }
@@ -125,10 +180,11 @@ function pushOverlay() {
 function wireUI() {
   const show = name => {
     document.body.classList.toggle('view-home', name === 'home');
-    const navName = ['rules', 'history', 'screen', 'learn', 'settings'].includes(name) ? 'more' : name;
+    const navName = ['rules', 'history', 'screen', 'learn', 'settings', 'patterns'].includes(name) ? 'more' : name;
     document.querySelectorAll('#tabs button').forEach(x => x.classList.toggle('on', x.dataset.tab === navName));
     if (name !== 'home') document.querySelectorAll('.tab').forEach(x => x.classList.toggle('on', x.id === 'tab-' + name));
-    if (name === 'flow') scheduleFlow();
+    if (name === 'flow') { scheduleFlow(); renderPatNow(); }
+    if (name === 'patterns') renderPatLib();
     if (name === 'home') scheduleChart();
     if (name === 'scalp') renderScalp();
     window.scrollTo(0, 0);

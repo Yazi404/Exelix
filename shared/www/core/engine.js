@@ -167,13 +167,13 @@ export class Engine {
     if (o.margin * o.leverage > L.maxPositionValue) errs.push(`Position value ${(o.margin * o.leverage).toFixed(2)} USDT is over your limit of ${L.maxPositionValue} USDT.`);
     if (o.leverage > L.maxLeverage) errs.push(`Leverage ${o.leverage}x is over your limit of ${L.maxLeverage}x.`);
     if (o.margin <= 0 || o.leverage < 1) errs.push('Amount and leverage must be positive.');
-    if (this.positions.length >= L.maxOpenPositions) errs.push(`You already have ${this.positions.length} open positions (limit ${L.maxOpenPositions}).`);
+    if (!o.add && this.positions.length >= L.maxOpenPositions) errs.push(`You already have ${this.positions.length} open positions (limit ${L.maxOpenPositions}).`);
     if (this.ordersToday() >= L.maxOrdersPerDay) errs.push(`Daily order limit (${L.maxOrdersPerDay}) reached.`);
     if (this.dailyLoss() >= L.maxDailyLoss) errs.push(`Daily loss limit (${L.maxDailyLoss} USDT) reached.`);
     if (L.allowedSymbols.length && !L.allowedSymbols.includes(o.symbol)) errs.push(`${o.symbol} is not in your allowed coins.`);
     if (L.requireStop && !o.slPrice) errs.push('A stop loss is required.');
     if (o.slPrice) {
-      const liq = o.side === 'long' ? o.price * (1 - 1 / o.leverage + 0.005) : o.price * (1 + 1 / o.leverage - 0.005);
+      const liq = o.liq ?? (o.side === 'long' ? o.price * (1 - 1 / o.leverage + 0.005) : o.price * (1 + 1 / o.leverage - 0.005));
       if (o.side === 'long' ? o.slPrice <= liq : o.slPrice >= liq) errs.push(`Stop ${fmt(o.slPrice)} is past the liquidation price ≈ ${fmt(liq)}. Use a closer stop or lower leverage.`);
       if (o.side === 'long' ? o.slPrice >= o.price : o.slPrice <= o.price) errs.push('Stop loss is on the wrong side of the entry price.');
     }
@@ -188,9 +188,9 @@ export class Engine {
     if (this.isReal() && !vault.isUnlocked()) throw new Error('App is locked.');
     const errs = this.riskCheck(o);
     if (errs.length) { this.log('blocked', errs.join(' ')); throw new Error(errs.join(' ')); }
-    this.log('order', `Opening ${this.orderText(o)} (${why})`);
+    this.log('order', `${o.add ? 'Adding to' : 'Opening'} ${this.orderText(o)} (${why})`);
     const res = await this.broker.open(o);
-    this.history.push({ kind: 'open', mode: this.mode, symbol: o.symbol, side: o.side, entry: res.fill, margin: o.margin, leverage: o.leverage, ruleId: o.ruleId || null, t: Date.now() });
+    this.history.push({ kind: 'open', add: !!o.add, mode: this.mode, symbol: o.symbol, side: o.side, entry: res.fill, margin: o.margin, leverage: o.leverage, ruleId: o.ruleId || null, t: Date.now() });
     this.save();
     if (res.appStops && this.mode.startsWith('api')) this.log('warn', 'Binance did not accept the protective TP/SL orders. Exelix will watch the price and close the position itself, but only while the app is running.');
     this.log('filled', `${o.side.toUpperCase()} ${o.symbol} filled at ${fmt(res.fill)}`);

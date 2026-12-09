@@ -76,14 +76,23 @@ Open the **⚡ Scalper** tab (bottom bar) and press **Scalper on**, or type `sca
 - **Coin:** every 3 minutes it scans the 25 most traded USDT coins. It picks the one whose 1m chart has turned most reliably after long runs and moves enough to pay the targets. Click a coin to trade only that one (`scalper coin eden`); `scalper auto` lets it pick again.
 - **Entry:** after **3 or more** closed 1m candles of one colour, it waits for the current candle to turn and for at least 55–60% of the last 30 seconds of trades to agree. Then it opens the opposite way (after greens it sells, after reds it buys). It only enters in the first 45 seconds of a candle, and holds one Scalper trade at a time.
 - **Trade types** (all profits are **after fees**):
-  - **Main** (most trades, 60%+ of flow agrees): closes at **+2 USDT**, or at **+1 USDT** near the end of the minute. If it isn't there by the next candle, it closes at **+0.75**, and after that at no less than **+0.10**.
+  - **Main** (most trades, 60%+ of flow agrees): past **+2 USDT** it keeps going while the flow still agrees and closes once it gives back a quarter of its best. Otherwise it closes at +2, or at **+1 USDT** near the end of the minute. If it isn't there by the next candle, it closes at **+0.75**, and after that at no less than **+0.10**.
   - **Safe** (55–60% of flow agrees): closes at **+0.75**, or at **+0.10** after 3 candles.
   - **Maximum effort** (8+ candle run, 65%+ flow, order book on its side, at most 2 a day): runs by itself, lets the profit grow, and closes once it gives back 30% of its best profit. It never goes below +0.10.
   - It **never closes at a loss**. The only losing exit is the stop loss.
-- **Stop loss on every order:** 25% of the way from entry to liquidation (about a 1.1% move at 20x). In API mode the stop sits on Binance itself.
+- **Cross margin:** the Scalper uses cross margin, so your whole futures balance backs the trade and liquidation is far away.
+- **Stop loss on every order:** 25% of the way from entry to liquidation. On cross margin that's a loss of about 25% of your balance (about -2.5 USDT at 10 USDT). In API mode the stop sits on Binance itself.
+- **Averaging down (once per trade, longs and shorts):** when the loss reaches about 80% of the way to the stop (about -2 USDT at a 10 USDT balance), it adds more so the average entry gets closer to the price. Total margin can go up to **75% of your futures balance**. The stop then moves 25% of the way to the new liquidation price, so the worst loss stays at about 25% of the balance. After an add it only closes at **+0.75 or more** (Main targets still apply). The stop sits very close after a full add, so it can be hit soon after.
+- **Patterns:** if a 1m pattern from the pattern library points strongly the other way (60%+ in the latest year), it skips that entry.
 - **Size:** 20x leverage. Margin depends on your balance: under 15 USDT → **2**, 15+ → **3**, 25+ → **4**, 30+ → **5** USDT. In screen mode Exelix can't read your balance, so type it with `scalper balance 15`.
 - **Losses:** when the day is negative, it takes only strong (Main or Maximum) signals until the day is back above zero. After 3 stop-outs in a day it pauses until tomorrow. Your daily loss limit in Settings applies too.
 - **What to expect:** at 2–3 USDT margin, a +1 USDT net profit needs a move of roughly 1.7–2.6% inside a minute. That's common on fast coins like EDEN but rare on BTC or ETH, which is why the scanner prefers fast coins. On slow charts, most trades will end at +0.10 to +0.75.
+
+## 3c. Patterns (☰ More → Patterns, and the 📊 Market tab)
+Exelix studies 5 years of Binance futures candles on 1m, 5m and 15m. It turns every candle into a short code: its colour, body size compared to the coin's normal candle, long top/bottom wicks, and whether buyers or sellers drove it on high volume. Then it groups look-alike 3-candle and 5-candle sequences and records what the price did over the next 3 candles. It keeps only patterns that leaned the same way in the older years **and** in the most recent year, which they weren't learned from.
+- **☰ More → Patterns** shows the library as folders: 1m, 5m and 15m, each with 3-candle details and 5-candle shapes. Each pattern shows its win rate, number of cases and the best UTC hours.
+- **📊 Market** shows patterns that just completed or are forming right now on the coin you're viewing.
+- The library is built with `tools/patterns/mine.mjs` (needs internet access to data.binance.vision and fapi.binance.com) and ships inside the app.
 
 ## 4. Teaching the Binance buttons (☰ More → Screen)
 This is only needed for **Live: screen taps/clicks**.

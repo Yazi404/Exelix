@@ -16,10 +16,16 @@ function mkPos(p, mark) {
 
 function openLocal(positions, o) {
   const k = key(o.symbol, o.side);
+  if (positions[k] && o.add) {   // averaging down: one position, new average entry
+    const p = positions[k], q = (o.margin * o.leverage) / o.price;
+    p.entry = (p.entry * p.qty + o.price * q) / (p.qty + q); p.qty += q; p.margin += o.margin;
+    if (o.slPrice) p.sl = o.slPrice; if (o.liq) p.liq = o.liq;
+    return { ...p, fill: o.price, addedQty: q };
+  }
   if (positions[k]) throw new Error(`Already have a ${o.side} on ${o.symbol}.`);
   const price = o.price, qty = (o.margin * o.leverage) / price;
   const p = { symbol: o.symbol, side: o.side, qty, entry: price, leverage: o.leverage, margin: o.margin,
-    tp: o.tpPrice, sl: o.slPrice, liq: liquidationPrice(o.side, price, o.leverage), ruleId: o.ruleId || null, openedAt: Date.now(), appStops: true };
+    tp: o.tpPrice, sl: o.slPrice, liq: o.liq ?? liquidationPrice(o.side, price, o.leverage), ruleId: o.ruleId || null, openedAt: Date.now(), appStops: true };
   positions[k] = p; return p;
 }
 function closeLocal(positions, symbol, side, pct, price) {
@@ -42,9 +48,10 @@ export class PaperBroker {
   async open(o) {
     const b = await this.balance(); if (o.margin > b.available) throw new Error('Not enough paper balance.');
     const p = openLocal(this.s.positions, o);
-    this.s.balance -= p.margin * p.leverage * FEE; this.save();
-    return { ...p, fill: p.entry };
+    this.s.balance -= o.margin * o.leverage * FEE; this.save();
+    return { ...p, fill: p.fill ?? p.entry };
   }
+  async moveStop(symbol, side, sl) { const p = this.s.positions[key(symbol, side)]; if (p) { p.sl = sl; this.save(); } }
   async close(symbol, side, pct = 100, price) {
     const r = closeLocal(this.s.positions, symbol, side, pct, price);
     this.s.balance += r.gross - r.exitFee; this.save();
@@ -71,8 +78,10 @@ export class ApiBroker {
   async open(o) {
     const info = (await pub.exchangeInfo())[o.symbol]; if (!info) throw new Error(`${o.symbol} is not a tradable USDT perpetual.`);
     if (this.dual == null) await this.init();
-    await this.acc.setMarginType(o.symbol, this.marginType);
-    await this.acc.setLeverage(o.symbol, o.leverage);
+    if (!o.add) {   // margin type and leverage can't change while a position is open
+      await this.acc.setMarginType(o.symbol, o.marginType || this.marginType);
+      await this.acc.setLeverage(o.symbol, o.leverage);
+    }
     const price = o.limitPrice || o.price;
     let qty = roundStep((o.margin * o.leverage) / price, o.limitPrice ? info.step : info.mktStep);
     if (qty < info.minQty) throw new Error(`Order too small: ${qty} < min ${info.minQty} ${info.base}. Raise the amount.`);
@@ -85,18 +94,30 @@ export class ApiBroker {
     const res = await this.acc.order(p);
     const fill = +res.avgPrice || price;
     // Exchange-side protective orders so the stop works even if this app is closed.
-    let appStops = false; const exits = { BUY: 'SELL', SELL: 'BUY' }[side];
-    for (const [type, trig] of [['STOP_MARKET', o.slPrice], ['TAKE_PROFIT_MARKET', o.tpPrice]]) {
+    if (o.add) await this.acc.cancelAllAlgo(o.symbol);   // the stop moves to the new level after averaging down
+    const appStops = await this.placeStops(o.symbol, o.side, o.slPrice, o.tpPrice, info);
+    const prev = this.meta[key(o.symbol, o.side)] || {};
+    this.meta[key(o.symbol, o.side)] = { ruleId: o.ruleId || prev.ruleId || null, tp: o.tpPrice, sl: o.slPrice, openedAt: prev.openedAt && o.add ? prev.openedAt : Date.now(), appStops };
+    this.saveMeta();
+    return { symbol: o.symbol, side: o.side, qty: +res.executedQty || qty, entry: fill, fill, leverage: o.leverage, margin: o.margin, appStops, status: res.status };
+  }
+  async placeStops(symbol, side, sl, tp, info) {
+    info ||= (await pub.exchangeInfo())[symbol];
+    let appStops = false; const exits = side === 'long' ? 'SELL' : 'BUY';
+    for (const [type, trig] of [['STOP_MARKET', sl], ['TAKE_PROFIT_MARKET', tp]]) {
       if (!trig) continue;
       try {
-        const a = { symbol: o.symbol, side: exits, type, triggerPrice: roundTick(trig, info.tick), closePosition: 'true', workingType: 'MARK_PRICE' };
-        if (this.dual) a.positionSide = p.positionSide;
+        const a = { symbol, side: exits, type, triggerPrice: roundTick(trig, info.tick), closePosition: 'true', workingType: 'MARK_PRICE' };
+        if (this.dual) a.positionSide = side === 'long' ? 'LONG' : 'SHORT';
         await this.acc.algoOrder(a);
       } catch (e) { appStops = true; console.warn('protective order failed', e); }
     }
-    this.meta[key(o.symbol, o.side)] = { ruleId: o.ruleId || null, tp: o.tpPrice, sl: o.slPrice, openedAt: Date.now(), appStops };
-    this.saveMeta();
-    return { symbol: o.symbol, side: o.side, qty: +res.executedQty || qty, entry: fill, fill, leverage: o.leverage, margin: o.margin, appStops, status: res.status };
+    return appStops;
+  }
+  async moveStop(symbol, side, sl) {
+    await this.acc.cancelAllAlgo(symbol);
+    const appStops = await this.placeStops(symbol, side, sl, null);
+    const m = this.meta[key(symbol, side)] ||= {}; m.sl = sl; m.appStops = appStops; this.saveMeta();
   }
   async close(symbol, side, pct = 100) {
     const info = (await pub.exchangeInfo())[symbol];
@@ -141,7 +162,7 @@ export class ScreenBroker extends PaperBroker {
   async open(o) {
     await this.driver.run(o.side === 'long' ? 'open_long' : 'open_short', o);
     const p = openLocal(this.s.positions, o); this.save();
-    return { ...p, fill: p.entry };
+    return { ...p, fill: p.fill ?? p.entry };
   }
   async close(symbol, side, pct = 100, price) {
     await this.driver.run(pct >= 100 ? 'close_position' : 'close_partial', { symbol, side, pct });

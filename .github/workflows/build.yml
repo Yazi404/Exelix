@@ -17,7 +17,7 @@ jobs:
         with: { node-version: 22 }
       - name: Engine and Scalper tests
         working-directory: tests
-        run: node run.mjs && node scalper.mjs
+        run: node run.mjs && node scalper.mjs && node patterns.mjs
 
   android:
     needs: test

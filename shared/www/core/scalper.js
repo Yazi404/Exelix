@@ -3,18 +3,32 @@
 //   and live taker flow agrees.
 // - Trade types: SAFE (close at +0.75 USDT), MAIN (+1..2 USDT before the next candle, else +0.75, never below +0.10),
 //   MAX effort (rare, strongest signals, trails profit). Profits are NET of fees. Never closes at a loss except at the stop.
-// - Stop on every order: 25% of the way from entry to liquidation.
+// - Cross margin (user's choice): the whole futures balance backs the trade, so liquidation is far away.
+// - Stop on every order: 25% of the way from entry to liquidation (about -25% of the balance).
+// - Averaging down, once: when the loss reaches ~80% of the way to the stop (about -2 USDT on a 10 USDT balance),
+//   add the same margin again, longs and shorts alike. The average entry moves closer to the price and the stop is
+//   recalculated 25% of the way to the new liquidation price. After that it only takes +0.75 or more.
+// - Main trades can run past +2 while flow keeps agreeing, trailing so most of the gain is kept.
+// - The pattern library (patterns.js) can veto an entry when a strong opposite pattern is on the 1m chart.
 // - Margin by balance at 20x: <15 → 2, ≥15 → 3, ≥25 → 4, ≥30 → 5 USDT.
 // - Scans liquid coins and picks the one whose 1m chart turns most predictably.
 import { pub } from './binance.js';
 import { Market } from './market.js';
-import { liquidationPrice } from './calc.js';
+import { liquidationPrice, crossLiquidationPrice } from './calc.js';
+import { matchLive, patternVote } from './patterns.js';
 import { store } from './vault.js';
 
 export const SCALP_DEFAULTS = {
   interval: '1m', leverage: 20, runLength: 3, maxRunLength: 8,
   safeTarget: 0.75, mainMin: 1, mainMax: 2, floorTarget: 0.10,
   stopFraction: 0.25,                 // stop sits 25% of the way from entry to liquidation
+  marginType: 'CROSSED',              // cross margin (user's choice, 2026-12-09); 'ISOLATED' also works
+  addAtStopFraction: 0.8,             // average down once the loss is 80% of the way to the stop
+  addOnce: true, patternVeto: 60,
+  maxMarginPct: 0.75,                 // the add may take total margin up to 75% of the futures balance
+  addMode: 'moveStop',                // user's choice 2026-12-09. 'keepStop': full add, stop stays; 'moveStop': full add, stop 25% to new liquidation;
+                                      // 'room': add only as much as leaves addMinRoom between price and the moved stop
+  addMinRoom: 0.005,     // skip an entry if a 1m pattern against it won 60%+ in the latest year
   feeRate: 0.0005,                    // taker fee per side, used for net profit
   flowSafe: 55, flowMain: 60, flowMax: 65, bookMax: 1.3,
   maxEffortPerDay: 2, maxStopsPerDay: 3,
@@ -54,18 +68,45 @@ export function signal(ctx, P = SCALP_DEFAULTS) {
   return type ? { side, type, run: run.len, agree } : null;
 }
 
+// How much to add when averaging down, and where the stop goes. Total margin stays within maxMarginPct of the balance.
+export function planAdd(t, price, P = SCALP_DEFAULTS) {
+  const cross = P.marginType === 'CROSSED';
+  const room = Math.floor((P.maxMarginPct * t.balance - t.margin) * 10) / 10;
+  if (room < 0.5) return null;
+  const at = margin => {
+    const qty = (margin * P.leverage) / price, total = t.qty + qty, entry = (t.entry * t.qty + price * qty) / total;
+    const liq = cross ? crossLiquidationPrice(t.side, entry, total, t.balance) : liquidationPrice(t.side, entry, P.leverage);
+    let sl = P.addMode === 'keepStop' ? t.slPrice : entry + (liq - entry) * P.stopFraction;
+    if (t.side === 'long' ? sl >= price || sl <= liq : sl <= price || sl >= liq) sl = null;   // stop must sit between price and liquidation
+    return { margin, qty, entry, liq, sl, gap: sl == null ? 0 : Math.abs(price - sl) / price };
+  };
+  if (P.addMode !== 'room') { const p = at(room); return p.sl == null ? null : p; }
+  for (let m = room; m >= 0.5; m = Math.round((m - 0.5) * 10) / 10) { const p = at(m); if (p.sl != null && p.gap >= P.addMinRoom) return p; }
+  return null;
+}
+
 // Exit decision on each tick. t: open trade, now: ms, candleOpen: start of current candle, net: current net PnL.
-export function exitDecision(t, net, now, candleOpen, P = SCALP_DEFAULTS) {
+export function exitDecision(t, net, now, candleOpen, P = SCALP_DEFAULTS, flowAgree = 50) {
   const k = Math.floor((candleOpen - t.candleT) / 60000);   // candles since entry candle (0 = entry candle)
   const sec = (now - candleOpen) / 1000;
   t.peak = Math.max(t.peak ?? -Infinity, net);
+  if (t.added) {   // after averaging down: only wins of +0.75 or more, keep Main targets, let strong moves run
+    if (t.peak >= P.mainMax && flowAgree >= P.flowMain && net > Math.max(P.mainMax * 0.75, t.peak * 0.75)) return null;
+    if (t.peak >= P.mainMax) return net <= Math.max(P.mainMax * 0.75, t.peak * 0.75) || flowAgree < P.flowMain ? 'after add: trail' : null;
+    if (net >= P.mainMin && (sec >= 50 || net <= t.peak - 0.4)) return 'after add: +1';
+    if (net >= P.safeTarget && (k >= 1 || net <= t.peak - 0.3)) return 'after add: +0.75';
+    return null;
+  }
   if (t.type === 'safe') {
     if (net >= P.safeTarget) return 'safe target +0.75';
     if (k >= 3 && net >= P.floorTarget) return 'floor +0.10';
     return null;
   }
   if (t.type === 'main') {
-    if (net >= P.mainMax) return 'main target +2';
+    if (t.peak >= P.mainMax) {   // past +2: hold while flow still agrees, trail so ~75% of the best is kept
+      if (flowAgree >= P.flowMain && net > Math.max(P.mainMax * 0.75, t.peak * 0.75)) return null;
+      return 'main +2 or more';
+    }
     if (net >= P.mainMin && (sec >= 50 || net <= t.peak - 0.4)) return 'main target +1';
     if (k >= 1 && net >= P.safeTarget) return 'fallback +0.75';
     if (k >= 2 && net >= P.floorTarget) return 'floor +0.10';
@@ -186,6 +227,16 @@ export class Scalper {
     if (cur.t === this.lastEntryCandle || sec < 3 || sec > this.P.enterWithinSec) { this.status = 'watching ' + m.symbol; return; }
     const sig = signal({ candles: m.candles, flowPct: m.flow(30).buyPct, bookRatio: m.imbalance().ratio, recovering: td.net < 0, maxLeft: this.P.maxEffortPerDay - td.maxUsed }, this.P);
     if (!sig) { this.status = `watching ${m.symbol} · run ${runAt(m.candles, m.candles.length - 2).len}`; return; }
+    const lib = this.e.patterns?.['1m'];
+    if (lib) {
+      const v = patternVote(matchLive(m.candles, lib), sig.side);
+      if (v.against && v.against.winRecent >= this.P.patternVeto && !(v.agree && v.agree.winRecent >= v.against.winRecent)) {
+        this.lastEntryCandle = cur.t;
+        this.e.log('info', `Scalper skipped a ${sig.side} on ${m.symbol}: pattern "${v.against.tokens}" went the other way ${v.against.winRecent}% of the time.`);
+        return;
+      }
+      if (v.agree) sig.pattern = v.agree;
+    }
     this.lastEntryCandle = cur.t;
     await this.enter(sig);
   }
@@ -194,17 +245,39 @@ export class Scalper {
     this.busy = true;
     try {
       const m = this.market, price = m.last, P = this.P;
-      const margin = marginForBalance(await this.balance(), P.marginTiers);
-      const liq = liquidationPrice(sig.side, price, P.leverage);
+      const bal = await this.balance(), margin = marginForBalance(bal, P.marginTiers);
+      const qty0 = (margin * P.leverage) / price;
+      const cross = P.marginType === 'CROSSED';
+      const liq = cross ? crossLiquidationPrice(sig.side, price, qty0, bal) : liquidationPrice(sig.side, price, P.leverage);
       const slPrice = price + (liq - price) * P.stopFraction;
-      const o = { symbol: m.symbol, side: sig.side, margin, leverage: P.leverage, price, slPrice, tpPrice: null, ruleId: 'scalper' };
-      this.e.log('order', `Scalper ${sig.type.toUpperCase()}: ${sig.run} ${sig.side === 'short' ? 'green' : 'red'} candles then a turn, ${sig.agree.toFixed(0)}% of flow agrees.`);
+      const o = { symbol: m.symbol, side: sig.side, margin, leverage: P.leverage, price, slPrice, tpPrice: null, ruleId: 'scalper', marginType: P.marginType, liq };
+      this.e.log('order', `Scalper ${sig.type.toUpperCase()}: ${sig.run} ${sig.side === 'short' ? 'green' : 'red'} candles then a turn, ${sig.agree.toFixed(0)}% of flow agrees.` +
+        (sig.pattern ? ` Pattern "${sig.pattern.tokens}" agrees (${sig.pattern.winRecent}%).` : ''));
       const res = await this.e.openOrder(o, 'scalper ' + sig.type);
       this.e.history.at(-1).scalpType = sig.type; this.e.save();
       this.trade = { symbol: m.symbol, side: sig.side, type: sig.type, entry: res.fill || price, qty: res.qty || (margin * P.leverage) / price,
-        margin, slPrice, candleT: m.candles.at(-1).t, openedAt: Date.now(), peak: -Infinity };
+        margin, firstMargin: margin, balance: bal, slPrice, liq, candleT: m.candles.at(-1).t, openedAt: Date.now(), peak: -Infinity, added: false };
+      const t = this.trade; t.stopNet = netPnl(t.side, t.entry, t.slPrice, t.qty, P.feeRate); t.addAt = t.stopNet * P.addAtStopFraction;
       this.save(); this.e.emit('scalper', this);
     } finally { this.busy = false; }
+  }
+
+  // Average down once: same margin again, new average entry, stop recalculated 25% of the way to the new liquidation.
+  async averageDown(t, m) {
+    const P = this.P, price = m.last;
+    const plan = planAdd(t, price, P);
+    if (!plan) { t.added = true; this.save(); this.e.log('info', `Scalper: no room to average down ${t.symbol} within 75% of the balance.`); return; }
+    const { margin: addMargin, qty: addQty, entry, liq, sl } = plan;
+    t.added = true; this.busy = true; this.save();
+    try {
+      this.e.log('order', `Scalper averaging down ${t.side} ${t.symbol}: loss ${t.net.toFixed(2)} USDT, adding ${addMargin} USDT at ${price}. New entry ≈ ${entry.toPrecision(6)}, stop ${sl === t.slPrice ? 'stays at' : 'moves to'} ${sl.toPrecision(6)}.`);
+      const res = await this.e.openOrder({ symbol: t.symbol, side: t.side, margin: addMargin, leverage: P.leverage, price, slPrice: sl, liq, add: true, marginType: P.marginType, ruleId: 'scalper' }, 'scalper average down');
+      const fill = res.fill || price, q = res.addedQty || addQty;
+      t.entry = (t.entry * t.qty + fill * q) / (t.qty + q); t.qty += q; t.margin += addMargin; t.slPrice = sl; t.liq = liq; t.peak = -Infinity;
+      t.stopNet = netPnl(t.side, t.entry, sl, t.qty, P.feeRate);
+      this.save(); this.e.emit('scalper', this);
+    } catch (e) { this.e.log('warn', 'Scalper could not average down: ' + e.message); }
+    finally { this.busy = false; }
   }
 
   async manage() {
@@ -220,7 +293,9 @@ export class Scalper {
     if (!m || !m.last) return;
     const net = netPnl(t.side, t.entry, m.last, t.qty, this.P.feeRate);
     t.net = net;
-    const why = exitDecision(t, net, Date.now(), m.candles.at(-1).t, this.P);
+    if (pos && !t.added && t.addAt != null && net <= t.addAt) return this.averageDown(t, m);
+    const buyPct = m.flow ? m.flow(30).buyPct : 50, flowAgree = t.side === 'long' ? buyPct : 100 - buyPct;
+    const why = exitDecision(t, net, Date.now(), m.candles.at(-1).t, this.P, flowAgree);
     this.status = `${t.type.toUpperCase()} ${t.side} ${t.symbol} · net ${net >= 0 ? '+' : ''}${net.toFixed(2)} USDT`;
     if (!why || !pos) return;
     this.busy = true;

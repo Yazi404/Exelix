@@ -10,6 +10,13 @@ export function liquidationPrice(side, entry, leverage, mmr = CALC_DEFAULTS.mmr)
   return entry * (1 + 1 / leverage - mmr);
 }
 
+// Cross margin: the whole wallet balance backs the position. Liquidation is where the loss eats the balance
+// down to the maintenance margin (single position, fees ignored).
+export function crossLiquidationPrice(side, entry, qty, balance, mmr = CALC_DEFAULTS.mmr) {
+  const room = (balance - mmr * entry * qty) / qty;
+  return side === 'long' ? Math.max(0, entry - room) : entry + room;
+}
+
 export function positionFromMargin(entry, margin, leverage) {
   const notional = margin * leverage;
   return { notional, qty: notional / entry };

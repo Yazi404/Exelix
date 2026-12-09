@@ -31,7 +31,7 @@ export async function hmacHex(secret, msg) {
   return [...new Uint8Array(sig)].map(b => b.toString(16).padStart(2, '0')).join('');
 }
 
-const kline = k => ({ t: k[0], o: +k[1], h: +k[2], l: +k[3], c: +k[4], v: +k[5], closed: true });
+const kline = k => ({ t: k[0], o: +k[1], h: +k[2], l: +k[3], c: +k[4], v: +k[5], tb: +k[9], closed: true });
 
 export const pub = {
   klines: async (symbol, interval, limit = 500) =>
@@ -135,7 +135,7 @@ export class MarketStream {
     ws.onmessage = ev => {
       const m = JSON.parse(ev.data); const d = m.data || m;
       switch (d.e) {
-        case 'kline': this.h.kline?.({ t: d.k.t, o: +d.k.o, h: +d.k.h, l: +d.k.l, c: +d.k.c, v: +d.k.v, closed: d.k.x }); break;
+        case 'kline': this.h.kline?.({ t: d.k.t, o: +d.k.o, h: +d.k.h, l: +d.k.l, c: +d.k.c, v: +d.k.v, tb: +d.k.V, closed: d.k.x }); break;
         case 'depthUpdate': this.h.depth?.({ bids: d.b.map(x => [+x[0], +x[1]]), asks: d.a.map(x => [+x[0], +x[1]]), t: d.E }); break;
         case 'aggTrade': this.h.trade?.({ p: +d.p, q: +d.q, t: d.T, buyerMaker: d.m }); break;
         case 'markPriceUpdate': this.h.mark?.({ mark: +d.p, index: +d.i, funding: +d.r, nextFunding: d.T }); break;

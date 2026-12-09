@@ -106,3 +106,12 @@ button.back { background:none; border:none; color:var(--gold); padding:0 0 8px; 
   .price { font-size:16px; } header { padding:6px 10px; } #bar2 { padding:6px 10px; }
   #runBtn { padding:5px 10px; font-size:13px; }
 }
+
+/* Patterns */
+.card{background:var(--panel,#151a21);border:1px solid var(--line,#262d38);border-radius:10px;padding:10px;margin-bottom:10px}
+.card h4{margin:0 0 6px}
+.pat{font-size:13px;padding:4px 0;border-top:1px solid var(--line,#262d38);overflow-wrap:anywhere}
+.folder{border:1px solid var(--line,#262d38);border-radius:8px;margin:6px 0;padding:6px 8px}
+.folder>summary{cursor:pointer;font-weight:600}
+.patitem{padding:4px 0 4px 8px;border-top:1px solid var(--line,#262d38);overflow-wrap:anywhere}
+.patitem summary{cursor:pointer;font-family:ui-monospace,monospace;font-size:13px}

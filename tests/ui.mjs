@@ -59,9 +59,10 @@ await say('close btc'); await say('yes', 1200); console.log('CLOSE:', await last
 await page.click('#calcBtn'); await page.waitForTimeout(300); console.log('CALC:', (await page.innerText('#calcOut')).replace(/\n/g, ' ').slice(0, 300));
 await page.screenshot({ path: '/tmp/calc.png' }); await page.click('#calcClose');
 await page.click('[data-tab=flow]'); await page.waitForTimeout(800); await page.screenshot({ path: '/tmp/flow.png' });
-await page.click('[data-tab=screen]'); await page.waitForTimeout(300); await page.screenshot({ path: '/tmp/screen.png' });
+await page.click('[data-tab=more]'); await page.click('[data-go=patterns]'); await page.waitForTimeout(300); console.log('PATLIB:', (await page.textContent('#patLib')).slice(0, 160)); await page.click('[data-tab=flow]'); await page.waitForTimeout(1500); console.log('PATNOW:', (await page.textContent('#patNow')).slice(0, 200));
+await page.click('[data-tab=more]'); await page.click('[data-go=screen]'); await page.waitForTimeout(300); await page.screenshot({ path: '/tmp/screen.png' });
 // Live API mode with fake keys: check the order request Exelix builds
-await page.click('[data-tab=settings]'); await page.fill('#apiKey', 'KEY'); await page.fill('#apiSecret', 'SECRET'); await page.click('#saveKeys'); await page.waitForTimeout(300);
+await page.click('[data-tab=more]'); await page.click('[data-go=settings]'); await page.fill('#apiKey', 'KEY'); await page.fill('#apiSecret', 'SECRET'); await page.click('#saveKeys'); await page.waitForTimeout(300);
 await page.selectOption('#mode', 'api'); await page.fill('#pwAskIn', 'testpass123'); await page.click('#pwAskOk'); await page.waitForTimeout(1200);
 await page.click('[data-tab=chat]');
 await say('long btc 10x $15 sl 1%'); await say('yes', 300); await page.fill('#pwAskIn', 'testpass123'); await page.click('#pwAskOk'); await page.waitForTimeout(2000);
