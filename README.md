@@ -74,7 +74,7 @@ You pick a version with `adopt 1` (or 2, 3). Exelix keeps the old version in the
 ## 3b. The Scalper (your 1-minute strategy)
 Open the **Scalper** tab and press **Scalper on**, or type `scalper on`. It works in every mode, including **Live: Binance API**.
 - **Coin:** every 3 minutes it scans the 25 most traded USDT coins. It picks the one whose 1m chart has turned most reliably after long runs and moves enough to pay the targets. Click a coin to trade only that one (`scalper coin eden`); `scalper auto` lets it pick again.
-- **Entry:** after **6 or more** closed 1m candles of one colour, it waits for the current candle to turn and for at least 55–60% of the last 30 seconds of trades to agree. Then it opens the opposite way (after greens it sells, after reds it buys). It only enters in the first 45 seconds of a candle, and holds one Scalper trade at a time.
+- **Entry:** after **3 or more** closed 1m candles of one colour, it waits for the current candle to turn and for at least 55–60% of the last 30 seconds of trades to agree. Then it opens the opposite way (after greens it sells, after reds it buys). It only enters in the first 45 seconds of a candle, and holds one Scalper trade at a time.
 - **Trade types** (all profits are **after fees**):
   - **Main** (most trades, 60%+ of flow agrees): closes at **+2 USDT**, or at **+1 USDT** near the end of the minute. If it isn't there by the next candle, it closes at **+0.75**, and after that at no less than **+0.10**.
   - **Safe** (55–60% of flow agrees): closes at **+0.75**, or at **+0.10** after 3 candles.

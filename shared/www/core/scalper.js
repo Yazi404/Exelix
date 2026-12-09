@@ -1,5 +1,5 @@
 // Exelix Scalper: the user's 1-minute candle strategy.
-// - Entry: after 6+ closed 1m candles of one colour, trade the turn once the current candle flips colour
+// - Entry: after 3+ closed 1m candles of one colour, trade the turn once the current candle flips colour
 //   and live taker flow agrees.
 // - Trade types: SAFE (close at +0.75 USDT), MAIN (+1..2 USDT before the next candle, else +0.75, never below +0.10),
 //   MAX effort (rare, strongest signals, trails profit). Profits are NET of fees. Never closes at a loss except at the stop.
@@ -12,7 +12,7 @@ import { liquidationPrice } from './calc.js';
 import { store } from './vault.js';
 
 export const SCALP_DEFAULTS = {
-  interval: '1m', leverage: 20, runLength: 6, maxRunLength: 8,
+  interval: '1m', leverage: 20, runLength: 3, maxRunLength: 8,
   safeTarget: 0.75, mainMin: 1, mainMax: 2, floorTarget: 0.10,
   stopFraction: 0.25,                 // stop sits 25% of the way from entry to liquidation
   feeRate: 0.0005,                    // taker fee per side, used for net profit
@@ -77,7 +77,7 @@ export function exitDecision(t, net, now, candleOpen, P = SCALP_DEFAULTS) {
   return null;
 }
 
-// Rough predictability score from candles only (no flow history): how often a 6+ run is followed by a turn,
+// Rough predictability score from candles only (no flow history): how often a 3+ run is followed by a turn,
 // and whether 1m candles move enough to pay the targets at this size.
 export function scoreCoin(candles, margin, P = SCALP_DEFAULTS) {
   const notional = margin * P.leverage;

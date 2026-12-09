@@ -70,7 +70,7 @@ export class Chat {
     const sc = this.e.scalper, e = this.e;
     if (c.op === 'on') {
       await sc.setEnabled(true); e.running = true; e.save(); e.emit('running', true);
-      return this.say(`Scalper is **on** (${modeName(e.mode)}). ${sc.coin ? 'Watching **' + sc.coin + '** on 1m.' : 'Scanning coins...'} It waits for 6+ same-colour candles, then trades the turn. Every order has a stop 25% of the way to liquidation.`);
+      return this.say(`Scalper is **on** (${modeName(e.mode)}). ${sc.coin ? 'Watching **' + sc.coin + '** on 1m.' : 'Scanning coins...'} It waits for 3+ same-colour candles, then trades the turn. Every order has a stop 25% of the way to liquidation.`);
     }
     if (c.op === 'off') { await sc.setEnabled(false); return this.say('Scalper is **off**.' + (sc.trade ? ' Its open trade is still managed until it closes in profit or hits its stop.' : '')); }
     if (c.op === 'scan') { this.say('Scanning the most traded coins on 1m...'); const s = await sc.runScan(); return this.say(this.scanText(s)); }
@@ -82,7 +82,7 @@ export class Chat {
   scanText(s) {
     if (!s.length) return 'No coin found yet.';
     return 'Best charts for the Scalper right now (last 500 one-minute candles):\n' + s.slice(0, 6).map((x, i) =>
-      `${i + 1}. **${x.symbol}** · ${x.signals} turns after 6+ candles · ${x.winRate.toFixed(0)}% reached +0.10 · ${x.reached075} reached +0.75 · ${x.stops} stops · avg 1m move ${x.avgRangePct.toFixed(2)}%`).join('\n');
+      `${i + 1}. **${x.symbol}** · ${x.signals} turns after 3+ candles · ${x.winRate.toFixed(0)}% reached +0.10 · ${x.reached075} reached +0.75 · ${x.stops} stops · avg 1m move ${x.avgRangePct.toFixed(2)}%`).join('\n');
   }
   scalpStatus() {
     const sc = this.e.scalper, td = sc.today();

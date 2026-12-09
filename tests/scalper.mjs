@@ -13,7 +13,8 @@ ok(signal({ candles: cs, flowPct: 43, bookRatio: 1, recovering: true, maxLeft: 2
 ok(signal({ candles: mk('rgrggggggggr'.split('')), flowPct: 30, bookRatio: 0.7, recovering: false, maxLeft: 2 })?.type === 'max', 'max');
 ok(signal({ candles: cs, flowPct: 30, bookRatio: 0.7, recovering: false, maxLeft: 0 })?.type === 'main', 'max cap');
 ok(signal({ candles: mk('rgrgrgggggggg'.split('')), flowPct: 30, bookRatio: 1, recovering: false, maxLeft: 2 }) === null, 'no flip no trade');
-ok(signal({ candles: mk('rgrgrgrggggr'.split('')), flowPct: 30, bookRatio: 1, recovering: false, maxLeft: 2 }) === null, 'run too short');
+ok(signal({ candles: mk('rgrgrgrgrggr'.split('')), flowPct: 30, bookRatio: 1, recovering: false, maxLeft: 2 }) === null, 'run too short (2 candles)');
+ok(signal({ candles: mk('rgrgrgrgrgggr'.split('')), flowPct: 30, bookRatio: 1, recovering: false, maxLeft: 2 })?.side === 'short', 'enters after 3 greens');
 // exits
 const T = (type) => ({ type, candleT: 0 });
 ok(exitDecision(T('main'), 2.1, 20000, 0) === 'main target +2', 'main +2');

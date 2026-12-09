@@ -71,7 +71,7 @@
       <h4>Coins (best first) · click one to trade it only</h4>
       <div id="scalpScanList" class="list small"></div>
       <details><summary>How the Scalper trades</summary><div class="note">
-        1-minute candles. After 6 or more candles of one colour, it waits for the current candle to turn and for live buy/sell flow to agree, then trades the turn.<br>
+        1-minute candles. After 3 or more candles of one colour, it waits for the current candle to turn and for live buy/sell flow to agree, then trades the turn.<br>
         <b>Main</b> (most trades): closes at +1 to +2 USDT before the next candle; if not reached, at +0.75; never below +0.10.<br>
         <b>Safe</b> (weaker signals): closes at +0.75 (or +0.10 after 3 candles).<br>
         <b>Maximum effort</b> (8+ candles, strong flow and order book, max 2 a day): lets profit run and trails it.<br>
