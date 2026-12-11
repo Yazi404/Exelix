@@ -83,8 +83,10 @@ for (const tf of TFS) {
   const lib = miner.library(tf, { minN });
   const total = lib.patterns.length; lib.patterns = lib.patterns.slice(0, KEEP); lib.found = total;
   fs.writeFileSync(path.join(OUT, `${tf}.json`), JSON.stringify(lib));
+  fs.writeFileSync(path.join(OUT, `${tf}.js`), 'export default ' + JSON.stringify(lib) + ';\n');   // what the app loads
   index.timeframes.push({ tf, file: `${tf}.json`, coins: lib.symbols.length, candles: lib.candles, found: total, kept: lib.patterns.length, testFrom: lib.testFrom });
   console.log(`${tf}: kept ${lib.patterns.length} of ${total} patterns that held up in the latest year.`);
 }
 fs.writeFileSync(path.join(OUT, 'index.json'), JSON.stringify(index, null, 1));
+fs.writeFileSync(path.join(OUT, 'index.js'), 'export default ' + JSON.stringify(index, null, 1) + ';\n');
 console.log('Done in', ((Date.now() - t0) / 60000).toFixed(1), 'min. Library in', OUT);

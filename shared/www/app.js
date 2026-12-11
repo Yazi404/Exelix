@@ -117,12 +117,23 @@ async function boot() {
 // The library is a folder in the app: www/patterns/index.json plus one file per timeframe (1m.json, 5m.json, 15m.json).
 const PAT_TFS = ['1m', '5m', '15m'];
 async function loadPatterns() {
-  engine.patterns = {};
+  // Loaded as JS modules (patterns/*.js): fetch() of the app's own files is blocked by the page's CSP
+  // on Android and by file:// on Windows, while module imports work on both.
+  engine.patterns = {}; engine.patternError = null;
   try {
-    const idx = await (await fetch('patterns/index.json')).json();
+    const idx = (await import('./patterns/index.js')).default;
     engine.patternIndex = idx;
-    for (const t of idx.timeframes || []) { try { engine.patterns[t.tf] = await (await fetch('patterns/' + t.file)).json(); } catch {} }
-  } catch { engine.patternIndex = null; }
+    for (const t of idx.timeframes || []) {
+      try { engine.patterns[t.tf] = (await import('./patterns/' + t.file.replace(/\.json$/, '.js'))).default; }
+      catch (e) { engine.patternError = `${t.tf}: ${e.message || e}`; }
+    }
+  } catch (e) { engine.patternIndex = null; engine.patternError = String(e.message || e); }
+  if (engine.patternError) console.warn('Pattern library:', engine.patternError);
+}
+function patMissingNote() {
+  return engine.patternError
+    ? `The pattern library is in this build but could not be loaded (${esc(engine.patternError)}).`
+    : engine.patternIndex ? 'The pattern library is loading…' : 'The pattern library is not in this build yet. It arrives with the next update.';
 }
 const patCache = {};   // symbol|tf -> {at, candles}
 async function candlesFor(symbol, tf) {
@@ -136,7 +147,7 @@ async function candlesFor(symbol, tf) {
 }
 async function renderPatNow() {
   const el = $('patNow'), sym = engine.market.symbol;
-  if (!Object.keys(engine.patterns || {}).length) { el.innerHTML = '<h4>🧩 Patterns now</h4><div class="note">The pattern library is not in this build yet. It arrives with the next update.</div>'; return; }
+  if (!Object.keys(engine.patterns || {}).length) { el.innerHTML = `<h4>🧩 Patterns now</h4><div class="note">${patMissingNote()}</div>`; return; }
   const rows = [];
   for (const tf of PAT_TFS) {
     const lib = engine.patterns[tf]; if (!lib) continue;
@@ -149,7 +160,7 @@ async function renderPatNow() {
 }
 function renderPatLib() {
   const idx = engine.patternIndex, libs = engine.patterns || {};
-  if (!idx || !Object.keys(libs).length) { $('patLib').innerHTML = '<div class="note">The pattern library is not in this build yet. It arrives with the next update.</div>'; return; }
+  if (!idx || !Object.keys(libs).length) { $('patLib').innerHTML = `<div class="note">${patMissingNote()}</div>`; return; }
   $('patLib').innerHTML = `<p class="note">Built ${new Date(idx.built).toLocaleDateString()} from ${idx.years} years of Binance futures candles. Each pattern below went the same way before ${esc(Object.values(libs)[0].testFrom)} AND in the year after it, which it was not learned from. "Win" means the price was higher (▲) or lower (▼) ${HORIZON} candles later.</p>` +
     PAT_TFS.filter(tf => libs[tf]).map(tf => {
       const L = libs[tf];
