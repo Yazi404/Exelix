@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src https://fapi.binance.com https://demo-fapi.binance.com wss://fstream.binance.com https://api.anthropic.com; img-src 'self' data:">
+<title>Exelix AI v2</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<!-- Lock screen -->
+<div id="lock" class="overlay">
+  <div class="lockbox">
+    <div class="logo big">EXELIX <span>AI v2</span></div>
+    <p id="lockMsg">Enter your password</p>
+    <input id="lockPw" type="password" autocomplete="current-password" placeholder="Password">
+    <input id="lockPw2" type="password" class="hidden" autocomplete="new-password" placeholder="Repeat password">
+    <button id="lockBtn" class="primary">Unlock</button>
+    <p id="lockErr" class="err"></p>
+  </div>
+</div>
+
+<header>
+  <div class="logo">EXELIX</div>
+  <div id="price" class="price">-</div>
+  <div class="spacer"></div>
+  <button id="runBtn" class="pill">Paused</button>
+  <button id="calcBtn" class="icon" title="Calculator" aria-label="Calculator">🧮</button>
+  <button id="lockNow" class="icon" title="Lock" aria-label="Lock">🔒</button>
+</header>
+<div id="bar2">
+  <input id="sym" value="BTCUSDT" spellcheck="false" aria-label="Coin">
+  <select id="ivl" aria-label="Candle interval"></select>
+  <select id="mode" aria-label="Trading mode">
+    <option value="api">Live · API</option>
+    <option value="screen">Live · Taps</option>
+    <option value="api-demo">Demo</option>
+    <option value="paper">Paper</option>
+  </select>
+</div>
+
+<main>
+  <section id="left">
+    <div id="chartWrap"><canvas id="chart"></canvas><div id="chartInfo"></div></div>
+    <div id="posWrap">
+      <div class="row between"><h3>Positions</h3><span id="pnlSum" class="small"></span></div>
+      <div id="positions" class="list"></div>
+    </div>
+  </section>
+  <section id="right">
+<div id="tab-chat" class="tab on">
+      <div id="msgs"></div>
+      <div id="chips"><button data-say="status">Status</button><button data-say="scalper on">Scalper on</button><button data-say="scalper off">Scalper off</button><button data-say="close all">Close all</button><button data-say="help">Help</button></div>
+      <form id="chatForm"><input id="chatIn" autocomplete="off" placeholder="Tell Exelix what to do…"><button class="primary">Send</button></form>
+    </div>
+
+    <div id="tab-scalp" class="tab">
+      <button id="scalpBtn" class="big">Scalper off</button>
+      <div class="row"><label class="check"><input type="checkbox" id="scalpAuto"> Pick coin automatically</label><button id="scalpScan">Scan now</button></div>
+      <div id="scalpStatus" class="note"></div>
+      <div id="scalpStats" class="stats"></div>
+      <div id="scalpTrade"></div>
+      <h4>Best coins · tap one to trade only it</h4>
+      <div id="scalpScanList" class="list small"></div>
+      <details><summary>How the Scalper trades</summary><div class="note">
+        1-minute candles. After 3 or more candles of one colour, it waits for the current candle to turn and for live buy/sell flow to agree, then trades the turn.<br>
+        <b>Main</b> (most trades): closes at +1 to +2 USDT before the next candle; if not reached, at +0.75; never below +0.10.<br>
+        <b>Safe</b> (weaker signals): closes at +0.75 (or +0.10 after 3 candles).<br>
+        <b>Maximum effort</b> (8+ candles, strong flow and order book, max 2 a day): lets profit run and trails it.<br>
+        All profits are after fees. It never closes at a loss except at the stop, which sits 25% of the way from entry to liquidation on every order.<br>
+        Margin at 20x by balance: under 15 USDT → 2, 15+ → 3, 25+ → 4, 30+ → 5 USDT.<br>
+        If today is in loss, only strong signals are taken until it's back above zero; after 3 stop-outs it pauses for the day. Your daily loss limit in Settings also applies.
+      </div></details>
+    </div>
+
+    <div id="tab-flow" class="tab">
+      <div id="patNow" class="card"></div>
+      <div id="flowStats" class="stats"></div>
+      <div class="cols">
+        <div><h4>Order book</h4><div id="book"></div></div>
+        <div><h4>Trades</h4><div id="tape"></div></div>
+      </div>
+    </div>
+
+    <div id="tab-more" class="tab">
+      <div class="menu">
+        <button data-go="rules">📋 Rules<span>Your trading rules</span></button>
+        <button data-go="history">🕘 History<span>Closed trades and log</span></button>
+        <button data-go="screen">👆 Screen taps<span>Teach Binance buttons (tap mode only)</span></button>
+        <button data-go="patterns">🧩 Patterns<span>Chart patterns learned from 5 years of Binance futures</span></button>
+        <button data-go="learn">📘 Learn<span>Futures basics</span></button>
+        <button data-go="settings">⚙️ Settings<span>API keys, limits, password</span></button>
+      </div>
+    </div>
+
+    <div id="tab-rules" class="tab"><button class="back" data-go="more">‹ More</button><div id="rulesList" class="list"></div></div>
+
+    <div id="tab-screen" class="tab"><button class="back" data-go="more">‹ More</button>
+      <div id="screenStatus" class="note"></div>
+      <div class="row">
+        <label>Teaching for <select id="scrProfile"><option value="app">Binance app</option><option value="web">Binance website / desktop</option></select></label>
+        <label>Amount box shows <select id="scrUnit"><option value="cost">USDT cost (margin)</option><option value="value">USDT order value</option><option value="coin">Coin quantity</option></select></label>
+      </div>
+      <div class="row"><button id="scrCapture">Capture Binance screen</button><button id="scrRead">Read price from screen</button><span id="scrPrice"></span></div>
+      <div id="scrNodes" class="nodes hidden"></div>
+      <div id="elements" class="list"></div>
+      <details><summary>Tap/click steps (advanced)</summary><select id="macroSel"></select><textarea id="macroTxt" rows="10" spellcheck="false"></textarea><button id="macroSave">Save steps</button></details>
+    </div>
+
+    <div id="tab-history" class="tab"><button class="back" data-go="more">‹ More</button><div id="histStats" class="stats"></div><div id="hist" class="list"></div><div id="logs" class="list small"></div></div>
+
+    <div id="tab-patterns" class="tab"><button class="back" data-go="more">‹ More</button><div id="patLib"></div></div>
+
+    <div id="tab-learn" class="tab"><button class="back" data-go="more">‹ More</button><div id="kb"></div></div>
+
+    <div id="tab-settings" class="tab"><button class="back" data-go="more">‹ More</button>
+      <h4>Binance API (real account)</h4>
+      <p class="note">Create in Binance → API Management. Tick <b>Enable Futures</b>. Never enable withdrawals. Restrict to your IP if you can.</p>
+      <input id="apiKey" placeholder="API key" autocomplete="off"><input id="apiSecret" type="password" placeholder="Secret key" autocomplete="off">
+      <h4>Binance demo account (optional)</h4>
+      <input id="demoKey" placeholder="Demo API key" autocomplete="off"><input id="demoSecret" type="password" placeholder="Demo secret" autocomplete="off">
+      <h4>AI assistant (optional)</h4>
+      <p class="note">With a Claude API key, the chat also understands free-form instructions. Orders still need your “yes”.</p>
+      <input id="claudeKey" type="password" placeholder="Claude API key (sk-ant-...)" autocomplete="off">
+      <button id="saveKeys" class="primary">Save keys</button>
+
+      <h4>Limits (password needed to change)</h4>
+      <div id="limitsForm" class="grid2"></div>
+      <h4>Default trade</h4>
+      <div id="defaultsForm" class="grid2"></div>
+      <button id="saveLimits" class="primary">Save limits and defaults</button>
+
+      <h4>Security</h4>
+      <div class="grid2">
+        <label>Auto-lock after (minutes)<input id="autoLock" type="number" min="1"></label>
+      </div>
+      <input id="oldPw" type="password" placeholder="Current password"><input id="newPw" type="password" placeholder="New password (8+ chars)">
+      <button id="changePw">Change password</button>
+      <h4>Paper account</h4>
+      <button id="resetPaper">Reset paper balance to 1,000 USDT</button>
+      <p class="note small">Exelix AI v2 · data from Binance USDⓈ-M Futures official API and streams.</p>
+    </div>
+  </section>
+</main>
+
+<nav id="tabs">
+  <button data-tab="home">📈<span>Chart</span></button>
+  <button data-tab="scalp">⚡<span>Scalper</span></button>
+  <button data-tab="chat" class="on">💬<span>Chat</span></button>
+  <button data-tab="flow">📊<span>Market</span></button>
+  <button data-tab="more">☰<span>More</span></button>
+</nav>
+
+<!-- Calculator -->
+<div id="calc" class="overlay hidden">
+  <div class="modal">
+    <div class="row between"><h3>🧮 Leverage calculator</h3><button class="icon" id="calcClose" aria-label="Close">✕</button></div>
+    <div class="grid2">
+      <label>Side<select id="cSide"><option value="long">Long</option><option value="short">Short</option></select></label>
+      <label>Leverage<input id="cLev" type="number" value="10" min="1"></label>
+      <label>Entry price<input id="cEntry" type="number" step="any"></label>
+      <label>Exit price<input id="cExit" type="number" step="any"></label>
+      <label>Margin (USDT)<input id="cMargin" type="number" value="10" step="any"></label>
+      <label>Balance (USDT)<input id="cBal" type="number" value="500" step="any"></label>
+      <label>Maintenance margin %<input id="cMmr" type="number" value="0.5" step="any"></label>
+      <label>Fee % per side<input id="cFee" type="number" value="0.05" step="any"></label>
+    </div>
+    <div id="calcOut" class="calcout"></div>
+    <button id="calcUse" class="primary">Use in chat</button>
+  </div>
+</div>
+
+<!-- Password prompt -->
+<div id="pwAsk" class="overlay hidden">
+  <div class="modal small"><p id="pwAskMsg"></p><input id="pwAskIn" type="password"><div class="row"><button id="pwAskOk" class="primary">OK</button><button id="pwAskNo">Cancel</button></div></div>
+</div>
+<script type="module" src="app.js"></script>
+</body>
+</html>

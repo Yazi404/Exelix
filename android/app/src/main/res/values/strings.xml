@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Exelix AI</string>
+    <string name="service_name">Exelix AI screen control</string>
+    <string name="service_desc">Lets Exelix AI read the Binance app screen (prices, buttons) and tap Buy/Long, Sell/Short and Close for you, only in the way you set up in Exelix. It only watches the Binance app (com.binance.dev).</string>
+</resources>

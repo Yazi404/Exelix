@@ -1,0 +1,20 @@
+{
+  "name": "exelix-ai",
+  "productName": "Exelix AI",
+  "version": "2.0.0",
+  "description": "Exelix AI v2 trading assistant for Binance Futures",
+  "main": "main.js",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "copy-www": "node -e \"require('fs').cpSync('../shared/www','www',{recursive:true})\"",
+    "package": "npm run copy-www && electron-packager . \"Exelix AI\" --platform=win32 --arch=x64 --out=dist --overwrite --no-asar --ignore=^/dist --ignore=^/www-src"
+  },
+  "dependencies": {
+    "tesseract.js": "^7.0.0"
+  },
+  "devDependencies": {
+    "electron": "^45.6.2",
+    "@electron/packager": "^20.3.1"
+  }
+}
